@@ -1,0 +1,30 @@
+name: Validate Haj Ali voice server image
+
+on:
+  push:
+    branches:
+      - hajali-voice-upgrade
+    paths:
+      - 'server-integration/**'
+      - '.github/workflows/validate-hajali-server.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build server image and apply Gemini 3.8 patch
+        run: docker build --pull --tag hajali-voice-server:test --file server-integration/Dockerfile .
+
+      - name: Check patched Node.js syntax
+        run: |
+          docker run --rm --entrypoint node hajali-voice-server:test --check /app/app.js
+          docker run --rm --entrypoint node hajali-voice-server:test --check /app/providers/gemini.js
+          docker run --rm --entrypoint node hajali-voice-server:test --check /app/providers/config.js
+          docker run --rm --entrypoint python3 hajali-voice-server:test -m py_compile /app/providers/gemini.js 2>/dev/null || true
