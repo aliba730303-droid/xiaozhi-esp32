@@ -83,7 +83,7 @@ if "HAJALI_VOICE_PROMPT" not in app:
         raise SystemExit("ERROR: Could not find server configuration insertion point. No files changed.")
     app = app.replace(
         marker,
-        marker + "\\nconst HAJALI_VOICE_PROMPT = fs.readFileSync(path.join(__dirname, 'hajali_voice_prompt.fa.txt'), 'utf8').trim();",
+        marker + "\nconst HAJALI_VOICE_PROMPT = fs.readFileSync(path.join(__dirname, 'hajali_voice_prompt.fa.txt'), 'utf8').trim();",
         1,
     )
 
@@ -124,7 +124,6 @@ changes = [
     (app_path, app),
     (env_path, env),
     (gemini_provider_path, gemini_provider),
-    (app_path, app),
 ]
 stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
 for path, content in changes:
