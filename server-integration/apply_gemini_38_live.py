@@ -27,6 +27,16 @@ env = env_path.read_text(encoding="utf-8")
 gemini_provider = gemini_provider_path.read_text(encoding="utf-8")
 hajali_prompt = prompt_path.read_text(encoding="utf-8").strip()
 
+old_timeout_response = 'resolve({ result: { success: true, note: "Action dispatched, but no confirmation received (timeout)." } });'
+new_timeout_response = """resolve({
+            result: {
+              success: false,
+              status: "timeout",
+              retryable: false,
+              message: "No response from the device. The physical result is unknown; do not report the action as successful."
+            }
+          });"""
+
 old_tool_response = """                this.session.sendToolResponse({
                     functionResponses: [{
                         id: callId,
@@ -76,6 +86,11 @@ old_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flas
 new_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-live';"
 old_device_prompt = 'prompt: "You are a helpful assistant. Keep responses short.",'
 new_device_prompt = 'prompt: "You are a helpful assistant. Keep responses short.\\n\\n" + HAJALI_VOICE_PROMPT,'
+
+if 'status: "timeout"' not in app:
+    if old_timeout_response not in app:
+        raise SystemExit("ERROR: Could not find MCP timeout response handler. No files changed.")
+    app = app.replace(old_timeout_response, new_timeout_response, 1)
 
 if "HAJALI_VOICE_PROMPT" not in app:
     marker = "const INVALID_TEST_TOKEN = process.env.INVALID_TEST_TOKEN || 'invalid_token';"
