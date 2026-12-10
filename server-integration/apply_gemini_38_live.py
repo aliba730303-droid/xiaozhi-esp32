@@ -83,7 +83,7 @@ if "HAJALI_VOICE_PROMPT" not in app:
         raise SystemExit("ERROR: Could not find server configuration insertion point. No files changed.")
     app = app.replace(
         marker,
-        marker + "\nconst HAJALI_VOICE_PROMPT = fs.readFileSync(path.join(__dirname, 'hajali_voice_prompt.fa.txt'), 'utf8').trim();",
+        marker + chr(10) + "const HAJALI_VOICE_PROMPT = fs.readFileSync(path.join(__dirname, 'hajali_voice_prompt.fa.txt'), 'utf8').trim();",
         1,
     )
 
