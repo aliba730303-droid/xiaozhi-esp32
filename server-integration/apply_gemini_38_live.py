@@ -127,6 +127,153 @@ if "gemini-3.8-live" not in app:
         raise SystemExit("ERROR: Could not find the expected GEMINI_MODEL default in app.js. No files changed.")
     app = app.replace(old_default, new_default, 1)
 
+
+def patch_once(source, old, new, label):
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit("ERROR: " + label + ": expected one insertion point, found " + str(count) + ". No files written.")
+    return source.replace(old, new, 1)
+
+weather_helper_old = """function saveMcpDevices() {
+  fs.writeFileSync(MCP_DEVICES_FILE_PATH, JSON.stringify(mcpDevices, null, 2));
+}"""
+weather_helper_new = r"""function saveMcpDevices() {
+  fs.writeFileSync(MCP_DEVICES_FILE_PATH, JSON.stringify(mcpDevices, null, 2));
+}
+
+async function getWeatherForCity(city) {
+  if (typeof city !== 'string' || !city.trim() || city.trim().length > 100) {
+    throw new Error('نام شهر معتبر نیست.');
+  }
+  const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
+  geoUrl.search = new URLSearchParams({
+    name: city.trim(), count: '1', language: 'fa', format: 'json'
+  }).toString();
+  const geoResponse = await fetch(geoUrl, { signal: AbortSignal.timeout(8000) });
+  if (!geoResponse.ok) throw new Error('سرویس پیدا کردن شهر در دسترس نیست.');
+  const geo = await geoResponse.json();
+  const place = geo.results?.[0];
+  if (!place) throw new Error('این شهر در سرویس آب‌وهوا پیدا نشد.');
+
+  const forecastUrl = new URL('https://api.open-meteo.com/v1/forecast');
+  forecastUrl.search = new URLSearchParams({
+    latitude: String(place.latitude),
+    longitude: String(place.longitude),
+    current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m',
+    daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',
+    forecast_days: '1', timezone: 'auto'
+  }).toString();
+  const forecastResponse = await fetch(forecastUrl, { signal: AbortSignal.timeout(8000) });
+  if (!forecastResponse.ok) throw new Error('سرویس پیش‌بینی آب‌وهوا پاسخ نداد.');
+  const forecast = await forecastResponse.json();
+  if (!forecast.current) throw new Error('دادهٔ فعلی آب‌وهوا دریافت نشد.');
+
+  return {
+    city: place.name,
+    country: place.country,
+    timezone: forecast.timezone,
+    current: forecast.current,
+    today: forecast.daily ? {
+      date: forecast.daily.time?.[0],
+      temperature_max: forecast.daily.temperature_2m_max?.[0],
+      temperature_min: forecast.daily.temperature_2m_min?.[0],
+      precipitation_probability_max: forecast.daily.precipitation_probability_max?.[0],
+      sunrise: forecast.daily.sunrise?.[0],
+      sunset: forecast.daily.sunset?.[0]
+    } : null,
+    source: 'Open-Meteo'
+  };
+}"""
+app = patch_once(app, weather_helper_old, weather_helper_new, "weather helper")
+
+builtin_tools_old = """
+];
+
+// MCP Server State"""
+builtin_tools_new = r"""
+  },
+  {
+    name: "weather.get_current",
+    description: "Get current weather and today's forecast for any city worldwide. Always call this tool for weather questions; never guess current conditions.",
+    parameters: {
+      type: "object",
+      properties: {
+        city: { type: "string", description: "City name, preferably in the language used by the user." }
+      },
+      required: ["city"],
+      additionalProperties: false
+    }
+  },
+  {
+    name: "hajali.end_conversation",
+    description: "End the current voice conversation after saying a brief natural goodbye. Return the device to idle wake-word standby; do not power off the device or disconnect Wi-Fi.",
+    parameters: { type: "object", properties: {}, additionalProperties: false }
+  }
+];
+
+// MCP Server State"""
+app = patch_once(app, builtin_tools_old, builtin_tools_new, "built-in tool declarations")
+
+app = patch_once(app, "config.prompt = deviceConfig.prompt;",
+    'config.prompt = [deviceConfig.prompt, HAJALI_VOICE_PROMPT].filter(Boolean).join("\\\\n\\\\n");',
+    "append Haj Ali instructions for existing devices")
+app = patch_once(app, "  let modelDone = false;",
+    "  let modelDone = false;\\n  let endConversationAfterTurn = false;",
+    "goodbye session flag")
+
+scheduler_old = r"""          if (isSpeaking) {
+            isSpeaking = false;
+            const payload = { type: 'tts', state: 'stop', session_id: sessionId };
+            logger.debug('Sending TTS stop to Xiaozhi');
+            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+          }
+          clearInterval(audioSendInterval);"""
+scheduler_new = r"""          if (isSpeaking) {
+            isSpeaking = false;
+            const payload = { type: 'tts', state: 'stop', session_id: sessionId };
+            logger.debug('Sending TTS stop to Xiaozhi');
+            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+          }
+          if (endConversationAfterTurn && ws.readyState === WebSocket.OPEN) {
+            endConversationAfterTurn = false;
+            const stopPayload = { type: 'listen', state: 'stop', session_id: sessionId };
+            logger.info('Returning device to idle wake-word standby after farewell.');
+            ws.send(JSON.stringify(stopPayload));
+          }
+          clearInterval(audioSendInterval);"""
+app = patch_once(app, scheduler_old, scheduler_new, "return to wake-word standby")
+
+handler_old = r"""      newProvider.on('tool_call', (callId, name, args) => {
+          logger.info('Provider requested tool call: ' + name);
+
+          if (name === 'server.get_pending_devices') {"""
+handler_new = r"""      newProvider.on('tool_call', (callId, name, args) => {
+          logger.info('Provider requested tool call: ' + name);
+
+          if (name === 'weather.get_current') {
+              getWeatherForCity(args.city)
+                  .then(weather => provider?.sendToolResponse(callId, name, JSON.stringify(weather)))
+                  .catch(error => {
+                      logger.warn('Weather lookup failed: ' + error.message);
+                      provider?.sendToolResponse(callId, name, JSON.stringify({ success: false, error: error.message }));
+                  });
+              return;
+          }
+
+          if (name === 'hajali.end_conversation') {
+              endConversationAfterTurn = true;
+              provider?.sendToolResponse(callId, name, JSON.stringify({
+                  success: true,
+                  message: "The current reply will finish, then the device will return to idle wake-word standby."
+              }));
+              return;
+          }
+
+          if (name === 'server.get_pending_devices') {"""
+app = patch_once(app, handler_old, handler_new, "weather and farewell handlers")
+
 env_lines = env.splitlines()
 if not any(line.startswith("GEMINI_MODEL=") for line in env_lines):
     env_lines.append("GEMINI_MODEL=gemini-3.8-live")
