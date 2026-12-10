@@ -65,9 +65,14 @@ jobs:
         shell: bash
         env:
           HAJALI_OTA_URL: ${{ secrets.HAJALI_OTA_URL }}
+          HAJALI_FLY_APP_NAME: ${{ vars.HAJALI_FLY_APP_NAME }}
         run: |
+          if [ -z "$HAJALI_OTA_URL" ] && [ -n "$HAJALI_FLY_APP_NAME" ]; then
+            HAJALI_OTA_URL="https://$HAJALI_FLY_APP_NAME.fly.dev/xiaozhi/ota/"
+            export HAJALI_OTA_URL
+          fi
           if [ -z "$HAJALI_OTA_URL" ]; then
-            echo "HAJALI_OTA_URL is not set; keeping the upstream OTA default."
+            echo "No custom server URL configured; keeping the upstream OTA default."
             exit 0
           fi
           python3 - <<'PY'
