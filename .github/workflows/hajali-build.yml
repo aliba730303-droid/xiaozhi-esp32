@@ -96,7 +96,7 @@ jobs:
           lines = [line for line in text.splitlines()
                    if not line.startswith("CONFIG_OTA_URL=")]
           lines.append(f'CONFIG_OTA_URL="{url}"')
-          p.write_text("\\n".join(lines) + "\\n")
+          p.write_text("\n".join(lines) + "\n")
           print("Configured self-hosted OTA URL:", url)
           PY
 
