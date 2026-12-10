@@ -74,6 +74,11 @@ jobs:
             HAJALI_OTA_URL="https://$HAJALI_FLY_APP_NAME.fly.dev/xiaozhi/ota/"
             export HAJALI_OTA_URL
           fi
+          # Default to the user's Railway deployment when no optional secret is set.
+          if [ -z "$HAJALI_OTA_URL" ]; then
+            HAJALI_OTA_URL="https://xiaozhi-esp32-production-58621a0d.up.railway.app/xiaozhi/ota/"
+            export HAJALI_OTA_URL
+          fi
           if [ -z "$HAJALI_OTA_URL" ]; then
             if [ "$GITHUB_REF_NAME" = "hajali-voice-upgrade" ]; then
               echo "::error::Set HAJALI_FLY_APP_NAME or HAJALI_OTA_URL before building the cloud-connected Haj Ali firmware."
