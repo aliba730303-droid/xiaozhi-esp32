@@ -32,6 +32,9 @@ old_tool_response = """                this.session.sendToolResponse({
                         response: { result: resultText }
                     }]
                 });"""
+old_response_modalities = "responseModalities: ['audio']"
+new_response_modalities = "responseModalities: ['AUDIO']"
+
 new_tool_response = """                // Gemini 3.8 Live expects structured function responses. Preserve
                 // device JSON fields and always include status/retryable/message.
                 let structuredResponse = {
@@ -69,6 +72,11 @@ old_model_entry = "{ id: 'gemini-2.5-flash-native-audio-preview-12-2025', name: 
 new_model_entry = "{ id: 'gemini-3.8-live', name: 'Gemini 3.8 Live (Haj Ali multilingual audio)' },\n            " + old_model_entry
 old_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-native-audio-preview-12-2025';"
 new_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-live';"
+
+if "responseModalities: ['AUDIO']" not in gemini_provider:
+    if old_response_modalities not in gemini_provider:
+        raise SystemExit("ERROR: Could not find the expected Gemini audio response configuration. No files changed.")
+    gemini_provider = gemini_provider.replace(old_response_modalities, new_response_modalities, 1)
 
 if 'status: "device_response"' not in gemini_provider:
     if old_tool_response not in gemini_provider:
