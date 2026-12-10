@@ -9,7 +9,7 @@ on:
       - hajali-voice-upgrade
       - hajali-features-work
     paths:
-      - 'main/boards/bread-compact-wifi/**'
+      - 'main/boards/eca-esp32-s3-n16r8/**'
       - '.github/workflows/hajali-build.yml'
 
 permissions:
@@ -33,16 +33,18 @@ jobs:
       - name: Apply Haj Ali board files and exact flash settings
         shell: bash
         run: |
-          cp main/boards/bread-compact-wifi/compact_wifi_board.cc upstream/main/boards/bread-compact-wifi/
-          cp main/boards/bread-compact-wifi/config.h upstream/main/boards/bread-compact-wifi/
-          cp main/boards/bread-compact-wifi/water_heater_controller.cc upstream/main/boards/bread-compact-wifi/
-          cp main/boards/bread-compact-wifi/water_heater_controller.h upstream/main/boards/bread-compact-wifi/
-          cat > upstream/main/boards/bread-compact-wifi/config.json <<'EOF'
+          mkdir -p upstream/main/boards/eca-esp32-s3-n16r8
+          cp main/boards/eca-esp32-s3-n16r8/compact_wifi_board.cc upstream/main/boards/eca-esp32-s3-n16r8/
+          cp main/boards/eca-esp32-s3-n16r8/config.h upstream/main/boards/eca-esp32-s3-n16r8/
+          cp main/boards/eca-esp32-s3-n16r8/water_heater_controller.cc upstream/main/boards/eca-esp32-s3-n16r8/
+          cp main/boards/eca-esp32-s3-n16r8/water_heater_controller.h upstream/main/boards/eca-esp32-s3-n16r8/
+          cp main/boards/eca-esp32-s3-n16r8/config.json upstream/main/boards/eca-esp32-s3-n16r8/config.json
+          cat > upstream/main/boards/eca-esp32-s3-n16r8/config.json <<'EOF'
           {
             "target": "esp32s3",
             "builds": [
               {
-                "name": "bread-compact-wifi",
+                "name": "eca-esp32-s3-n16r8",
                 "sdkconfig_append": [
                   "CONFIG_USE_HOTSPOT_WIFI_PROVISIONING=y",
                   "CONFIG_USE_ACOUSTIC_WIFI_PROVISIONING=n",
@@ -118,7 +120,7 @@ jobs:
         working-directory: upstream
         run: |
           . "$IDF_PATH/export.sh"
-          python scripts/release.py bread-compact-wifi --name bread-compact-wifi
+          python scripts/release.py eca-esp32-s3-n16r8 --name eca-esp32-s3-n16r8
           test -s build/merged-binary.bin
 
       - name: Verify merged firmware
