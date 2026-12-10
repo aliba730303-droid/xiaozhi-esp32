@@ -14,8 +14,9 @@ config_path = root / "providers" / "config.js"
 app_path = root / "app.js"
 env_path = root / ".env.example"
 gemini_provider_path = root / "providers" / "gemini.js"
+prompt_path = root / "hajali_voice_prompt.fa.txt"
 
-required = [config_path, app_path, env_path, gemini_provider_path]
+required = [config_path, app_path, env_path, gemini_provider_path, prompt_path]
 missing = [str(p) for p in required if not p.is_file()]
 if missing:
     raise SystemExit("ERROR: not an xiaozhi-server-nodejs root or required files missing:\n" + "\n".join(missing))
@@ -24,6 +25,7 @@ config = config_path.read_text(encoding="utf-8")
 app = app_path.read_text(encoding="utf-8")
 env = env_path.read_text(encoding="utf-8")
 gemini_provider = gemini_provider_path.read_text(encoding="utf-8")
+hajali_prompt = prompt_path.read_text(encoding="utf-8").strip()
 
 old_tool_response = """                this.session.sendToolResponse({
                     functionResponses: [{
@@ -72,6 +74,23 @@ old_model_entry = "{ id: 'gemini-2.5-flash-native-audio-preview-12-2025', name: 
 new_model_entry = "{ id: 'gemini-3.8-live', name: 'Gemini 3.8 Live (Haj Ali multilingual audio)' },\n            " + old_model_entry
 old_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-native-audio-preview-12-2025';"
 new_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-live';"
+old_device_prompt = 'prompt: "You are a helpful assistant. Keep responses short.",'
+new_device_prompt = 'prompt: "You are a helpful assistant. Keep responses short.\\n\\n" + HAJALI_VOICE_PROMPT,'
+
+if "HAJALI_VOICE_PROMPT" not in app:
+    marker = "const INVALID_TEST_TOKEN = process.env.INVALID_TEST_TOKEN || 'invalid_token';"
+    if marker not in app:
+        raise SystemExit("ERROR: Could not find server configuration insertion point. No files changed.")
+    app = app.replace(
+        marker,
+        marker + "\\nconst HAJALI_VOICE_PROMPT = fs.readFileSync(path.join(__dirname, 'hajali_voice_prompt.fa.txt'), 'utf8').trim();",
+        1,
+    )
+
+if "HAJALI_VOICE_PROMPT," not in app:
+    if old_device_prompt not in app:
+        raise SystemExit("ERROR: Could not find new-device default prompt. No files changed.")
+    app = app.replace(old_device_prompt, new_device_prompt, 1)
 
 if "responseModalities: ['AUDIO']" not in gemini_provider:
     if old_response_modalities not in gemini_provider:
@@ -105,6 +124,7 @@ changes = [
     (app_path, app),
     (env_path, env),
     (gemini_provider_path, gemini_provider),
+    (app_path, app),
 ]
 stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
 for path, content in changes:
