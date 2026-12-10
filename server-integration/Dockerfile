@@ -15,6 +15,7 @@ RUN git init \
     && git checkout --detach FETCH_HEAD
 
 COPY server-integration/apply_gemini_38_live.py /tmp/apply_gemini_38_live.py
+COPY server-integration/hajali_voice_prompt.fa.txt /app/hajali_voice_prompt.fa.txt
 RUN python3 -m py_compile /tmp/apply_gemini_38_live.py \
     && python3 /tmp/apply_gemini_38_live.py /app \
     && grep -q 'status: "device_response"' /app/providers/gemini.js \
