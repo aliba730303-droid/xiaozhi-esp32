@@ -25,10 +25,55 @@ app = app_path.read_text(encoding="utf-8")
 env = env_path.read_text(encoding="utf-8")
 gemini_provider = gemini_provider_path.read_text(encoding="utf-8")
 
+old_tool_response = """                this.session.sendToolResponse({
+                    functionResponses: [{
+                        id: callId,
+                        name: name,
+                        response: { result: resultText }
+                    }]
+                });"""
+new_tool_response = """                // Gemini 3.8 Live expects structured function responses. Preserve
+                // device JSON fields and always include status/retryable/message.
+                let structuredResponse = {
+                    status: "device_response",
+                    retryable: false,
+                    message: String(resultText ?? "")
+                };
+                try {
+                    const parsed = JSON.parse(String(resultText ?? ""));
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                        structuredResponse = { ...structuredResponse, ...parsed };
+                        if (typeof structuredResponse.status !== "string") {
+                            structuredResponse.status = "device_response";
+                        }
+                        if (typeof structuredResponse.retryable !== "boolean") {
+                            structuredResponse.retryable = false;
+                        }
+                        if (typeof structuredResponse.message !== "string") {
+                            structuredResponse.message = JSON.stringify(parsed);
+                        }
+                    }
+                } catch (_) {
+                    // Plain-text device responses remain available as message.
+                }
+
+                this.session.sendToolResponse({
+                    functionResponses: [{
+                        id: callId,
+                        name: name,
+                        response: structuredResponse
+                    }]
+                });"""
+
 old_model_entry = "{ id: 'gemini-2.5-flash-native-audio-preview-12-2025', name: 'Gemini 2.5 Flash Native Audio' },"
 new_model_entry = "{ id: 'gemini-3.8-live', name: 'Gemini 3.8 Live (Haj Ali multilingual audio)' },\n            " + old_model_entry
 old_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-native-audio-preview-12-2025';"
 new_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-live';"
+
+if 'status: "device_response"' not in gemini_provider:
+    if old_tool_response not in gemini_provider:
+        raise SystemExit("ERROR: Could not find the expected Gemini tool-response handler. No files changed.")
+    gemini_provider = gemini_provider.replace(old_tool_response, new_tool_response, 1)
 
 if "gemini-3.8-live" not in config:
     if old_model_entry not in config:
