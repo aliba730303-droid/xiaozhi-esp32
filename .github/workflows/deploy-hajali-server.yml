@@ -1,0 +1,77 @@
+name: Deploy Haj Ali voice server to Fly.io
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hajali-voice-server-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      HAJALI_ADMIN_PASSWORD: ${{ secrets.HAJALI_ADMIN_PASSWORD }}
+      HAJALI_CLIENT_AUTH_TOKEN: ${{ secrets.HAJALI_CLIENT_AUTH_TOKEN }}
+      HAJALI_FLY_APP_NAME: ${{ vars.HAJALI_FLY_APP_NAME }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check required settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in FLY_API_TOKEN GEMINI_API_KEY HAJALI_ADMIN_PASSWORD HAJALI_CLIENT_AUTH_TOKEN HAJALI_FLY_APP_NAME; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub secret or variable: $name"
+              exit 1
+            fi
+          done
+          if ! [[ "$HAJALI_FLY_APP_NAME" =~ ^[a-z0-9][a-z0-9-]{2,30}$ ]]; then
+            echo "::error::HAJALI_FLY_APP_NAME must be a valid lowercase Fly app name."
+            exit 1
+          fi
+
+      - name: Install Fly CLI
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Verify Fly app and create persistent data volume
+        shell: bash
+        run: |
+          set -euo pipefail
+          flyctl status --app "$HAJALI_FLY_APP_NAME"
+          volumes="$(flyctl volumes list --app "$HAJALI_FLY_APP_NAME")"
+          if ! printf '%s\n' "$volumes" | grep -qw 'hajali_data'; then
+            flyctl volumes create hajali_data --size 1 --region fra --app "$HAJALI_FLY_APP_NAME" --yes
+          fi
+
+      - name: Set private server credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          flyctl secrets set \
+            "GEMINI_API_KEY=$GEMINI_API_KEY" \
+            "ADMIN_PASSWORD=$HAJALI_ADMIN_PASSWORD" \
+            "CLIENT_AUTH_TOKEN=$HAJALI_CLIENT_AUTH_TOKEN" \
+            "WEBSOCKET_URL_FOR_ALLOWED_DEVICE=wss://$HAJALI_FLY_APP_NAME.fly.dev/xiaozhi/v1/" \
+            --app "$HAJALI_FLY_APP_NAME"
+
+      - name: Deploy relay
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed "s/^app = .*/app = \"$HAJALI_FLY_APP_NAME\"/" server-integration/fly.toml > fly.generated.toml
+          flyctl deploy --config fly.generated.toml --app "$HAJALI_FLY_APP_NAME" --remote-only
+
+      - name: Verify public health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --retry 10 --retry-delay 5 --retry-connrefused \
+            "https://$HAJALI_FLY_APP_NAME.fly.dev/health"
