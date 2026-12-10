@@ -4,7 +4,7 @@ FROM node:22-bookworm-slim
 ARG SERVER_COMMIT=e60ce48202acd2689a1f4283f053ceec569aab5f
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git python3 ca-certificates \
+    && apt-get install -y --no-install-recommends git python3 ca-certificates grep \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
