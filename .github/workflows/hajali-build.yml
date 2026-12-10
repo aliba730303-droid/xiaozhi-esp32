@@ -75,7 +75,11 @@ jobs:
             export HAJALI_OTA_URL
           fi
           if [ -z "$HAJALI_OTA_URL" ]; then
-            echo "No custom server URL configured; keeping the upstream OTA default."
+            if [ "$GITHUB_REF_NAME" = "hajali-voice-upgrade" ]; then
+              echo "::error::Set HAJALI_FLY_APP_NAME or HAJALI_OTA_URL before building the cloud-connected Haj Ali firmware."
+              exit 1
+            fi
+            echo "No custom server URL configured; keeping the upstream OTA default on the base firmware branch."
             exit 0
           fi
           python3 - <<'PY'
