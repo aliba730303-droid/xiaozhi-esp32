@@ -7,6 +7,7 @@ on:
     branches:
       - hajali-v2.2.2-idf5.5.4
       - hajali-voice-upgrade
+      - hajali-features-work
     paths:
       - 'main/boards/bread-compact-wifi/**'
       - '.github/workflows/hajali-build.yml'
