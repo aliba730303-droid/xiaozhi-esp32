@@ -76,13 +76,13 @@ http://IP_کامپیوتر:3000
 - مقدار پیش‌فرض مدل از نسخهٔ قدیمی به `gemini-3.8-live` تغییر می‌کند؛
 - نسخهٔ پشتیبان فایل‌های قبل از تغییر نگهداری می‌شود.
 
-اسکریپت را پس از clone در پوشهٔ سرور اجرا کن:
+اسکریپت را داخل پوشهٔ سرور دانلود و اجرا کن:
 
 ```bash
-python3 /path/to/WaterHeaterApp/server-integration/apply_gemini_38_live.py .
+curl -L "https://raw.githubusercontent.com/aliba730303-droid/xiaozhi-esp32/hajali-voice-upgrade/server-integration/apply_gemini_38_live.py" -o apply_gemini_38_live.py
+python3 apply_gemini_38_live.py .
 ```
 
-مسیر بالا را با مسیر واقعی پوشهٔ `server-integration` در مخزن خودت جایگزین کن. اگر سرور را روی رایانهٔ دیگری نصب می‌کنی، فایل اسکریپت را هم به همان رایانه منتقل کن.
 
 اسکریپت فقط `app.js`، `providers/config.js` و `.env.example` را بررسی و در صورت نیاز ویرایش می‌کند؛ هیچ ابزار MCP یا فایل Firmware را تغییر نمی‌دهد.
 
