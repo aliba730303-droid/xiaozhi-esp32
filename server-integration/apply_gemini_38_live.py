@@ -85,7 +85,7 @@ new_model_entry = "{ id: 'gemini-3.8-live', name: 'Gemini 3.8 Live (Haj Ali mult
 old_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-native-audio-preview-12-2025';"
 new_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-live';"
 old_device_prompt = 'prompt: "You are a helpful assistant. Keep responses short.",'
-new_device_prompt = 'prompt: "You are a helpful assistant. Keep responses short.\\n\\n" + HAJALI_VOICE_PROMPT,'
+new_device_prompt = old_device_prompt
 
 if 'status: "timeout"' not in app:
     if old_timeout_response not in app:
