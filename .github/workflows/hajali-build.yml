@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - hajali-v2.2.2-idf5.5.4
+      - hajali-voice-upgrade
 
 permissions:
   contents: read
@@ -59,6 +60,40 @@ jobs:
           p.write_text(s)
           PY
           grep -E 'FLASHSIZE_16MB|FLASHMODE_DIO|FLASHFREQ_80M' upstream/sdkconfig.defaults.esp32s3
+
+      - name: Apply optional self-hosted XiaoZhi OTA URL
+        shell: bash
+        env:
+          HAJALI_OTA_URL: ${{ secrets.HAJALI_OTA_URL }}
+        run: |
+          if [ -z "$HAJALI_OTA_URL" ]; then
+            echo "HAJALI_OTA_URL is not set; keeping the upstream OTA default."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from urllib.parse import urlparse
+
+          url = os.environ["HAJALI_OTA_URL"].strip()
+          parsed = urlparse(url)
+          if parsed.scheme not in ("http", "https") or not parsed.netloc:
+              raise SystemExit("HAJALI_OTA_URL must be an absolute http:// or https:// URL.")
+          if not parsed.path.rstrip("/").endswith("/xiaozhi/ota"):
+              raise SystemExit("HAJALI_OTA_URL path must end with /xiaozhi/ota/")
+          if not url.endswith("/"):
+              url += "/"
+          if len(url.encode("utf-8")) > 255:
+              raise SystemExit("HAJALI_OTA_URL exceeds the 255-byte device setting limit.")
+
+          p = Path("upstream/sdkconfig.defaults.esp32s3")
+          text = p.read_text()
+          lines = [line for line in text.splitlines()
+                   if not line.startswith("CONFIG_OTA_URL=")]
+          lines.append(f'CONFIG_OTA_URL="{url}"')
+          p.write_text("\\n".join(lines) + "\\n")
+          print("Configured self-hosted OTA URL:", url)
+          PY
 
       - name: Build Haj Ali firmware
         shell: bash
