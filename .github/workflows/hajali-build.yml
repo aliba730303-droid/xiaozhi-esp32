@@ -120,8 +120,10 @@ jobs:
         working-directory: upstream
         run: |
           . "$IDF_PATH/export.sh"
+          echo 'Building board target: eca-esp32-s3-n16r8 (ESP32-S3, 16MB flash)'
           python scripts/release.py eca-esp32-s3-n16r8 --name eca-esp32-s3-n16r8
           test -s build/merged-binary.bin
+          test -d main/boards/eca-esp32-s3-n16r8
 
       - name: Verify merged firmware
         shell: bash
