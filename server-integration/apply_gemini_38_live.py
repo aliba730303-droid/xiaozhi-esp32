@@ -13,8 +13,9 @@ root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
 config_path = root / "providers" / "config.js"
 app_path = root / "app.js"
 env_path = root / ".env.example"
+gemini_provider_path = root / "providers" / "gemini.js"
 
-required = [config_path, app_path, env_path]
+required = [config_path, app_path, env_path, gemini_provider_path]
 missing = [str(p) for p in required if not p.is_file()]
 if missing:
     raise SystemExit("ERROR: not an xiaozhi-server-nodejs root or required files missing:\n" + "\n".join(missing))
@@ -22,6 +23,7 @@ if missing:
 config = config_path.read_text(encoding="utf-8")
 app = app_path.read_text(encoding="utf-8")
 env = env_path.read_text(encoding="utf-8")
+gemini_provider = gemini_provider_path.read_text(encoding="utf-8")
 
 old_model_entry = "{ id: 'gemini-2.5-flash-native-audio-preview-12-2025', name: 'Gemini 2.5 Flash Native Audio' },"
 new_model_entry = "{ id: 'gemini-3.8-live', name: 'Gemini 3.8 Live (Haj Ali multilingual audio)' },\n            " + old_model_entry
@@ -49,6 +51,7 @@ changes = [
     (config_path, config),
     (app_path, app),
     (env_path, env),
+    (gemini_provider_path, gemini_provider),
 ]
 stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
 for path, content in changes:
