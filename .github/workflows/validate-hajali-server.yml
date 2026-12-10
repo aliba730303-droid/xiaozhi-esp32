@@ -27,4 +27,5 @@ jobs:
           docker run --rm --entrypoint node hajali-voice-server:test --check /app/app.js
           docker run --rm --entrypoint node hajali-voice-server:test --check /app/providers/gemini.js
           docker run --rm --entrypoint node hajali-voice-server:test --check /app/providers/config.js
-          docker run --rm --entrypoint python3 hajali-voice-server:test -m py_compile /app/providers/gemini.js 2>/dev/null || true
+          docker run --rm --entrypoint grep hajali-voice-server:test -q 'status: "device_response"' /app/providers/gemini.js
+          docker run --rm --entrypoint grep hajali-voice-server:test -q 'gemini-3.8-live' /app/app.js
