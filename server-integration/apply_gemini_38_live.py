@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Safely enable Gemini 3.8 Live in 5ch4um1/xiaozhi-server-nodejs.
+
+Run from the server directory:
+    python3 /path/to/apply_gemini_38_live.py .
+The script is idempotent and keeps timestamped .bak copies.
+"""
+from pathlib import Path
+import sys
+from datetime import datetime
+
+root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
+config_path = root / "providers" / "config.js"
+app_path = root / "app.js"
+env_path = root / ".env.example"
+
+required = [config_path, app_path, env_path]
+missing = [str(p) for p in required if not p.is_file()]
+if missing:
+    raise SystemExit("ERROR: not an xiaozhi-server-nodejs root or required files missing:\n" + "\n".join(missing))
+
+config = config_path.read_text(encoding="utf-8")
+app = app_path.read_text(encoding="utf-8")
+env = env_path.read_text(encoding="utf-8")
+
+old_model_entry = "{ id: 'gemini-2.5-flash-native-audio-preview-12-2025', name: 'Gemini 2.5 Flash Native Audio' },"
+new_model_entry = "{ id: 'gemini-3.8-live', name: 'Gemini 3.8 Live (Haj Ali multilingual audio)' },\n            " + old_model_entry
+old_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-native-audio-preview-12-2025';"
+new_default = "const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-live';"
+
+if "gemini-3.8-live" not in config:
+    if old_model_entry not in config:
+        raise SystemExit("ERROR: Could not find the expected Gemini model list in providers/config.js. No files changed.")
+    config = config.replace(old_model_entry, new_model_entry, 1)
+
+if "gemini-3.8-live" not in app:
+    if old_default not in app:
+        raise SystemExit("ERROR: Could not find the expected GEMINI_MODEL default in app.js. No files changed.")
+    app = app.replace(old_default, new_default, 1)
+
+env_lines = env.splitlines()
+if not any(line.startswith("GEMINI_MODEL=") for line in env_lines):
+    env_lines.append("GEMINI_MODEL=gemini-3.8-live")
+if not any(line.startswith("GEMINI_VOICE=") for line in env_lines):
+    env_lines.append("GEMINI_VOICE=Charon")
+env = "\n".join(env_lines) + "\n"
+
+changes = [
+    (config_path, config),
+    (app_path, app),
+    (env_path, env),
+]
+stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+for path, content in changes:
+    original = path.read_text(encoding="utf-8")
+    if original == content:
+        continue
+    backup = path.with_suffix(path.suffix + f".{stamp}.bak")
+    backup.write_text(original, encoding="utf-8")
+    path.write_text(content, encoding="utf-8")
+    print(f"UPDATED {path.relative_to(root)} (backup: {backup.name})")
+
+print("Gemini 3.8 Live is enabled. Set GEMINI_API_KEY in the local .env file, then restart the server.")
