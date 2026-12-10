@@ -15,7 +15,10 @@ RUN git init \
     && git checkout --detach FETCH_HEAD
 
 COPY server-integration/apply_gemini_38_live.py /tmp/apply_gemini_38_live.py
-RUN python3 /tmp/apply_gemini_38_live.py /app \
+RUN python3 -m py_compile /tmp/apply_gemini_38_live.py \
+    && python3 /tmp/apply_gemini_38_live.py /app \
+    && grep -q 'status: "device_response"' /app/providers/gemini.js \
+    && grep -q 'gemini-3.8-live' /app/app.js \
     && npm ci --omit=dev \
     && rm -f /tmp/apply_gemini_38_live.py
 
