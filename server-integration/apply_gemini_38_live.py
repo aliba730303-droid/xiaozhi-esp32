@@ -128,6 +128,7 @@ if "gemini-3.8-live" not in app:
     app = app.replace(old_default, new_default, 1)
 
 
+
 def patch_once(source, old, new, label):
     if new in source:
         return source
@@ -188,12 +189,8 @@ async function getWeatherForCity(city) {
 }"""
 app = patch_once(app, weather_helper_old, weather_helper_new, "weather helper")
 
-builtin_tools_old = """
-];
-
-// MCP Server State"""
-builtin_tools_new = r"""
-  },
+builtin_tools_old = "\n];\n\n// MCP Server State"
+builtin_tools_new = r""",
   {
     name: "weather.get_current",
     description: "Get current weather and today's forecast for any city worldwide. Always call this tool for weather questions; never guess current conditions.",
@@ -217,42 +214,24 @@ builtin_tools_new = r"""
 app = patch_once(app, builtin_tools_old, builtin_tools_new, "built-in tool declarations")
 
 app = patch_once(app, "config.prompt = deviceConfig.prompt;",
-    'config.prompt = [deviceConfig.prompt, HAJALI_VOICE_PROMPT].filter(Boolean).join("\\\\n\\\\n");',
+    "config.prompt = [deviceConfig.prompt, HAJALI_VOICE_PROMPT].filter(Boolean).join(String.fromCharCode(10, 10));",
     "append Haj Ali instructions for existing devices")
 app = patch_once(app, "  let modelDone = false;",
-    "  let modelDone = false;\\n  let endConversationAfterTurn = false;",
+    "  let modelDone = false;" + chr(10) + "  let endConversationAfterTurn = false;",
     "goodbye session flag")
 
-scheduler_old = r"""          if (isSpeaking) {
-            isSpeaking = false;
-            const payload = { type: 'tts', state: 'stop', session_id: sessionId };
-            logger.debug('Sending TTS stop to Xiaozhi');
-            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
-          }
-          clearInterval(audioSendInterval);"""
-scheduler_new = r"""          if (isSpeaking) {
-            isSpeaking = false;
-            const payload = { type: 'tts', state: 'stop', session_id: sessionId };
-            logger.debug('Sending TTS stop to Xiaozhi');
-            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
-          }
-          if (endConversationAfterTurn && ws.readyState === WebSocket.OPEN) {
+scheduler_old = "          clearInterval(audioSendInterval);" + chr(10) + "          audioSendInterval = null;"
+scheduler_new = """          if (endConversationAfterTurn && ws.readyState === WebSocket.OPEN) {
             endConversationAfterTurn = false;
             const stopPayload = { type: 'listen', state: 'stop', session_id: sessionId };
             logger.info('Returning device to idle wake-word standby after farewell.');
             ws.send(JSON.stringify(stopPayload));
           }
-          clearInterval(audioSendInterval);"""
+""" + scheduler_old
 app = patch_once(app, scheduler_old, scheduler_new, "return to wake-word standby")
 
-handler_old = r"""      newProvider.on('tool_call', (callId, name, args) => {
-          logger.info('Provider requested tool call: ' + name);
-
-          if (name === 'server.get_pending_devices') {"""
-handler_new = r"""      newProvider.on('tool_call', (callId, name, args) => {
-          logger.info('Provider requested tool call: ' + name);
-
-          if (name === 'weather.get_current') {
+handler_marker = "          if (name === 'server.get_pending_devices') {"
+handler_addition = r"""          if (name === 'weather.get_current') {
               getWeatherForCity(args.city)
                   .then(weather => provider?.sendToolResponse(callId, name, JSON.stringify(weather)))
                   .catch(error => {
@@ -271,8 +250,8 @@ handler_new = r"""      newProvider.on('tool_call', (callId, name, args) => {
               return;
           }
 
-          if (name === 'server.get_pending_devices') {"""
-app = patch_once(app, handler_old, handler_new, "weather and farewell handlers")
+"""
+app = patch_once(app, handler_marker, handler_addition + handler_marker, "weather and farewell handlers")
 
 env_lines = env.splitlines()
 if not any(line.startswith("GEMINI_MODEL=") for line in env_lines):
