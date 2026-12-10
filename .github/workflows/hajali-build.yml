@@ -33,18 +33,18 @@ jobs:
       - name: Apply Haj Ali board files and exact flash settings
         shell: bash
         run: |
-          mkdir -p upstream/main/boards/eca-esp32-s3-n16r8
-          cp main/boards/eca-esp32-s3-n16r8/compact_wifi_board.cc upstream/main/boards/eca-esp32-s3-n16r8/
-          cp main/boards/eca-esp32-s3-n16r8/config.h upstream/main/boards/eca-esp32-s3-n16r8/
-          cp main/boards/eca-esp32-s3-n16r8/water_heater_controller.cc upstream/main/boards/eca-esp32-s3-n16r8/
-          cp main/boards/eca-esp32-s3-n16r8/water_heater_controller.h upstream/main/boards/eca-esp32-s3-n16r8/
-          cp main/boards/eca-esp32-s3-n16r8/config.json upstream/main/boards/eca-esp32-s3-n16r8/config.json
-          cat > upstream/main/boards/eca-esp32-s3-n16r8/config.json <<'EOF'
+          mkdir -p upstream/main/boards/bread-compact-wifi
+          cp main/boards/eca-esp32-s3-n16r8/compact_wifi_board.cc upstream/main/boards/bread-compact-wifi/
+          cp main/boards/eca-esp32-s3-n16r8/config.h upstream/main/boards/bread-compact-wifi/
+          cp main/boards/eca-esp32-s3-n16r8/water_heater_controller.cc upstream/main/boards/bread-compact-wifi/
+          cp main/boards/eca-esp32-s3-n16r8/water_heater_controller.h upstream/main/boards/bread-compact-wifi/
+          cp main/boards/eca-esp32-s3-n16r8/config.json upstream/main/boards/bread-compact-wifi/config.json
+          cat > upstream/main/boards/bread-compact-wifi/config.json <<'EOF'
           {
             "target": "esp32s3",
             "builds": [
               {
-                "name": "eca-esp32-s3-n16r8",
+                "name": "bread-compact-wifi",
                 "sdkconfig_append": [
                   "CONFIG_USE_HOTSPOT_WIFI_PROVISIONING=y",
                   "CONFIG_USE_ACOUSTIC_WIFI_PROVISIONING=n",
@@ -120,8 +120,8 @@ jobs:
         working-directory: upstream
         run: |
           . "$IDF_PATH/export.sh"
-          echo 'Building board target: eca-esp32-s3-n16r8 (ESP32-S3, 16MB flash)'
-          python scripts/release.py eca-esp32-s3-n16r8 --name eca-esp32-s3-n16r8
+          echo 'Building XiaoZhi-supported bread-compact-wifi target with Haj Ali ECA ESP32-S3 N16R8 board files (16MB flash)'
+          python scripts/release.py bread-compact-wifi --name bread-compact-wifi
           test -s build/merged-binary.bin
           test -d main/boards/eca-esp32-s3-n16r8
 
