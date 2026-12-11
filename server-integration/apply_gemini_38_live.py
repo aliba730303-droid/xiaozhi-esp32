@@ -191,6 +191,204 @@ if "Updating UUID for approved device" not in app:
         raise SystemExit("ERROR: Could not find the expected OTA device-registration block. No files changed.")
     app = app.replace(old_ota_registration, new_ota_registration, 1)
 
+
+# Add a real city-weather function and a graceful end-of-conversation tool.
+weather_helper = r'''async function getCityWeather(city, country) {
+  const cityName = String(city || "").trim();
+  if (!cityName || cityName.length > 100) {
+    return { success: false, status: "invalid_city", message: "A valid city name is required." };
+  }
+
+  const geoUrl = new URL("https://geocoding-api.open-meteo.com/v1/search");
+  geoUrl.search = new URLSearchParams({
+    name: cityName, count: "5", language: "en", format: "json"
+  }).toString();
+
+  const geoResponse = await fetch(geoUrl, { signal: AbortSignal.timeout(10000) });
+  if (!geoResponse.ok) throw new Error("Weather geocoding service returned HTTP " + geoResponse.status);
+  const geo = await geoResponse.json();
+  const candidates = Array.isArray(geo.results) ? geo.results : [];
+  if (candidates.length === 0) {
+    return { success: false, status: "city_not_found", city: cityName, message: "City not found. Try its English name or add its country." };
+  }
+
+  const countryName = String(country || "").trim().toLowerCase();
+  const place = (countryName
+    ? candidates.find(item =>
+        String(item.country || "").toLowerCase().includes(countryName) ||
+        String(item.country_code || "").toLowerCase() === countryName)
+    : null) || candidates[0];
+
+  const forecastUrl = new URL("https://api.open-meteo.com/v1/forecast");
+  forecastUrl.search = new URLSearchParams({
+    latitude: String(place.latitude),
+    longitude: String(place.longitude),
+    current: "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
+    daily: "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+    timezone: "auto",
+    forecast_days: "1"
+  }).toString();
+
+  const weatherResponse = await fetch(forecastUrl, { signal: AbortSignal.timeout(10000) });
+  if (!weatherResponse.ok) throw new Error("Weather forecast service returned HTTP " + weatherResponse.status);
+  const data = await weatherResponse.json();
+  if (!data.current) throw new Error("Weather service did not return current conditions.");
+
+  const labels = {
+    0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+    45: "Fog", 48: "Depositing rime fog",
+    51: "Light drizzle", 53: "Moderate drizzle", 55: "Dense drizzle",
+    56: "Freezing drizzle", 57: "Dense freezing drizzle",
+    61: "Slight rain", 63: "Moderate rain", 65: "Heavy rain",
+    66: "Freezing rain", 67: "Heavy freezing rain",
+    71: "Slight snow", 73: "Moderate snow", 75: "Heavy snow", 77: "Snow grains",
+    80: "Slight rain showers", 81: "Moderate rain showers", 82: "Violent rain showers",
+    85: "Slight snow showers", 86: "Heavy snow showers",
+    95: "Thunderstorm", 96: "Thunderstorm with slight hail", 99: "Thunderstorm with heavy hail"
+  };
+  const current = data.current;
+  const daily = data.daily || {};
+  return {
+    success: true,
+    status: "ok",
+    location: {
+      city: place.name,
+      region: place.admin1 || null,
+      country: place.country || null,
+      timezone: data.timezone || null
+    },
+    current: {
+      temperature_c: current.temperature_2m,
+      feels_like_c: current.apparent_temperature,
+      condition: labels[current.weather_code] || "Unknown",
+      humidity_percent: current.relative_humidity_2m,
+      wind_speed_kmh: current.wind_speed_10m,
+      precipitation_mm: current.precipitation,
+      observed_at: current.time
+    },
+    today: {
+      high_c: Array.isArray(daily.temperature_2m_max) ? daily.temperature_2m_max[0] : null,
+      low_c: Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[0] : null,
+      precipitation_probability_percent: Array.isArray(daily.precipitation_probability_max) ? daily.precipitation_probability_max[0] : null
+    },
+    source: "Open-Meteo"
+  };
+}'''
+if "async function getCityWeather" not in app:
+    marker = "const INVALID_TEST_TOKEN = process.env.INVALID_TEST_TOKEN || 'invalid_token';"
+    if marker not in app:
+        raise SystemExit("ERROR: Could not find app.js helper insertion point. No files changed.")
+    app = app.replace(marker, marker + "\n\n" + weather_helper, 1)
+
+weather_tools = """  {
+    name: "weather.get_city_weather",
+    description: "Get current outdoor weather and today's high/low for any city worldwide. Use the English city name; include country to disambiguate.",
+    parameters: {
+      type: "object",
+      properties: {
+        city: { type: "string", description: "City name in English transliteration." },
+        country: { type: "string", description: "Optional country name or ISO country code." }
+      },
+      required: ["city"],
+      additionalProperties: false
+    }
+  },
+  {
+    name: "assistant.end_conversation",
+    description: "After saying a brief farewell, end the current voice conversation and return the device to local wake-word standby. This does not power off the device.",
+    parameters: { type: "object", properties: {}, additionalProperties: false }
+  },
+"""
+if "weather.get_city_weather" not in app:
+    marker = "];\n\n// MCP Server State"
+    if marker not in app:
+        raise SystemExit("ERROR: Could not find built-in tools insertion point. No files changed.")
+    app = app.replace(marker, weather_tools + marker, 1)
+
+if "let pendingEndConversation = false;" not in app:
+    marker = "  let currentTtsDelay = 0;"
+    if marker not in app:
+        raise SystemExit("ERROR: Could not find audio queue state insertion point. No files changed.")
+    app = app.replace(marker, marker + "\n  let pendingEndConversation = false;", 1)
+
+old_drain = """          clearInterval(audioSendInterval);
+          audioSendInterval = null;
+          modelDone = false;
+        }
+      }, FRAME_DURATION_MS);"""
+new_drain = """          clearInterval(audioSendInterval);
+          audioSendInterval = null;
+          modelDone = false;
+          if (pendingEndConversation) {
+            pendingEndConversation = false;
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'custom', payload: { action: 'end_conversation' } }));
+              logger.info('[' + sessionId + '] Returned device to wake-word standby after farewell.');
+            }
+          }
+        }
+      }, FRAME_DURATION_MS);"""
+if "Returned device to wake-word standby after farewell." not in app:
+    if old_drain not in app:
+        raise SystemExit("ERROR: Could not find audio-drain insertion point. No files changed.")
+    app = app.replace(old_drain, new_drain, 1)
+
+old_turn = """          modelDone = true;
+      });"""
+new_turn = """          modelDone = true;
+          if (pendingEndConversation) scheduleAudioSend();
+      });"""
+if "if (pendingEndConversation) scheduleAudioSend();" not in app:
+    if old_turn not in app:
+        raise SystemExit("ERROR: Could not find turn-complete handler. No files changed.")
+    app = app.replace(old_turn, new_turn, 1)
+
+old_interrupt = """          isSpeaking = false;
+          modelDone = false;
+          audioOutputQueue = [];
+          ttsTextQueue = [];"""
+new_interrupt = """          isSpeaking = false;
+          modelDone = false;
+          pendingEndConversation = false;
+          audioOutputQueue = [];
+          ttsTextQueue = [];"""
+if "pendingEndConversation = false;\n          audioOutputQueue" not in app:
+    if old_interrupt not in app:
+        raise SystemExit("ERROR: Could not find interruption handler. No files changed.")
+    app = app.replace(old_interrupt, new_interrupt, 1)
+
+tool_handlers = """          if (name === 'weather.get_city_weather') {
+              getCityWeather(args.city, args.country)
+                  .then(result => {
+                      if (provider) provider.sendToolResponse(callId, name, JSON.stringify(result));
+                  })
+                  .catch(error => {
+                      logger.error('[' + sessionId + '] City weather lookup failed: ' + error.message);
+                      if (provider) provider.sendToolResponse(callId, name, JSON.stringify({
+                          success: false, status: 'weather_service_error',
+                          message: 'Weather lookup failed: ' + error.message
+                      }));
+                  });
+              return;
+          }
+
+          if (name === 'assistant.end_conversation') {
+              pendingEndConversation = true;
+              if (provider) provider.sendToolResponse(callId, name, JSON.stringify({
+                  success: true, status: 'farewell_queued',
+                  message: 'Farewell accepted. Finish the spoken farewell, then return the device to wake-word standby.'
+              }));
+              return;
+          }
+
+"""
+if "name === 'weather.get_city_weather'" not in app:
+    marker = "          if (name === 'server.get_pending_devices') {"
+    if marker not in app:
+        raise SystemExit("ERROR: Could not find MCP tool handler insertion point. No files changed.")
+    app = app.replace(marker, tool_handlers + marker, 1)
+
+
 changes = [
     (config_path, config),
     (app_path, app),
