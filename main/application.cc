@@ -756,6 +756,13 @@ void Application::InitializeProtocol() {
             CJsonStringUniquePtr root_json(cJSON_PrintUnformatted(root));
             ESP_LOGI(TAG, "Received custom message: %s", root_json ? root_json.get() : "");
             if (cJSON_IsObject(payload)) {
+                auto action = cJSON_GetObjectItem(payload, "action");
+                if (cJSON_IsString(action) &&
+                    strcmp(action->valuestring, "end_conversation") == 0) {
+                    ESP_LOGI(TAG, "Server requested end of conversation; returning to wake-word standby");
+                    Schedule([this]() { StopListening(); });
+                    return;
+                }
                 CJsonStringUniquePtr payload_json(cJSON_PrintUnformatted(payload));
                 if (payload_json) {
                     Schedule([this, display, payload_str = std::string(payload_json.get())]() {
