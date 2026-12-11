@@ -310,10 +310,10 @@ search_helper = r'''async function searchWithGoogle(query) {
   };
 }'''
 if "async function searchWithGoogle" not in app:
-    marker = "async function getCityWeather(city, country) {"
+    marker = "const INVALID_TEST_TOKEN = process.env.INVALID_TEST_TOKEN || 'invalid_token';"
     if marker not in app:
-        raise SystemExit("ERROR: Could not find weather helper for search insertion.")
-    app = app.replace(marker, search_helper + "\n\n" + marker, 1)
+        raise SystemExit("ERROR: Could not find app.js helper insertion point for search.")
+    app = app.replace(marker, marker + "\n\n" + search_helper, 1)
 
 if "async function getCityWeather" not in app:
     marker = "const INVALID_TEST_TOKEN = process.env.INVALID_TEST_TOKEN || 'invalid_token';"
