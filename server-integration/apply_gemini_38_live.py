@@ -397,6 +397,75 @@ if "name === 'weather.get_city_weather'" not in app:
     app = app.replace(marker, tool_handlers + marker, 1)
 
 
+
+# Fetch every MCP tools/list page. Older XiaoZhi firmware returns a nextCursor
+# after 11 tools; ignoring it silently hides later device capabilities.
+mcp_pagination_helper = r'''async function listAllMcpTools(ws) {
+  const allTools = [];
+  const seenCursors = new Set();
+  let cursor = null;
+
+  for (let page = 0; page < 20; page++) {
+    const params = cursor ? { cursor } : {};
+    const response = await sendMcpRequest(ws, 'tools/list', params);
+    const pageTools = response && response.result && response.result.tools;
+    if (!Array.isArray(pageTools)) break;
+    allTools.push(...pageTools);
+
+    const nextCursor = response.result.nextCursor || response.result.next_cursor || null;
+    if (!nextCursor || seenCursors.has(nextCursor)) break;
+    seenCursors.add(nextCursor);
+    cursor = nextCursor;
+  }
+
+  return allTools;
+}'''
+if "async function listAllMcpTools" not in app:
+    marker = "function setupMcpClient(ws, clientId, isXiaozhi = false) {"
+    if marker not in app:
+        raise SystemExit("ERROR: Could not find MCP client setup insertion point.")
+    app = app.replace(marker, mcp_pagination_helper + "\n\n" + marker, 1)
+
+if "return listAllMcpTools(ws);" not in app:
+    import re
+    app = app.replace("return sendMcpRequest(ws, 'tools/list', {});",
+                      "return listAllMcpTools(ws);", 1)
+
+    initial_pattern = re.compile(
+        r"""\}\)\.then\(\(res\) => \{\n\s*const info = mcpClients\.get\(ws\);\n\s*if \(info && res\.result && res\.result\.tools\) \{\n\s*info\.tools = res\.result\.tools;\n\s*logger\.info\([^\n]*\);\n\s*\}\n\s*return info;\n\s*\}\)\.catch\(e => \{"""
+    )
+    initial_replacement = """).then((tools) => {
+    const info = mcpClients.get(ws);
+    if (info) {
+      info.tools = tools;
+      logger.info("[MCP] Device " + clientId + " registered " + tools.length + " tools across all pages.");
+    }
+    return info;
+  }).catch(e => {"""
+    app, count = initial_pattern.subn(initial_replacement, app, count=1)
+    if count != 1:
+        raise SystemExit("ERROR: Could not patch initial MCP tools/list response.")
+
+    approval_pattern = re.compile(
+        r"""sendMcpRequest\(ws, 'tools/list', \{\}\)\.then\(res => \{\n\s*if \(res\.result && res\.result\.tools\) \{\n\s*info\.tools = res\.result\.tools;\n\s*logger\.info\([^\n]*\);\n\s*\}\n\s*\}\)\.catch\(e => logger\.error\([^\n]*\)\);"""
+    )
+    approval_replacement = """listAllMcpTools(ws).then(tools => {
+        info.tools = tools;
+        logger.info("[MCP] Device " + id + " registered " + tools.length + " tools after approval.");
+      }).catch(e => logger.error("[MCP] Error requesting tools for " + id + ": " + e.message));"""
+    app, count = approval_pattern.subn(approval_replacement, app, count=1)
+    if count != 1:
+        raise SystemExit("ERROR: Could not patch MCP approval route tools/list handler.")
+
+    tool_approval_pattern = re.compile(
+        r"""sendMcpRequest\(ws, 'tools/list', \{\}\)\.then\(res => \{\n\s*if \(res\.result && res\.result\.tools\) info\.tools = res\.result\.tools;\n\s*\}\)\.catch\(\(\) => \{\}\);"""
+    )
+    tool_approval_replacement = "listAllMcpTools(ws).then(tools => { info.tools = tools; }).catch(() => {});"
+    app, count = tool_approval_pattern.subn(tool_approval_replacement, app, count=1)
+    if count != 1:
+        raise SystemExit("ERROR: Could not patch server.approve_device tools/list handler.")
+
+
 changes = [
     (config_path, config),
     (app_path, app),
