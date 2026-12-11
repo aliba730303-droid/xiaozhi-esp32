@@ -258,7 +258,7 @@ void I2CWorker(void*) {
                 ESP_LOGW(kTag, "I2C response write incomplete: err=%s, bytes=%lu",
                          esp_err_to_name(err), static_cast<unsigned long>(written));
             } else {
-                ESP_LOGI(kTag, "TX frame sent: 25 bytes, target=%u, marker=%u",
+                ESP_LOGD(kTag, "TX frame sent: 25 bytes, target=%u, marker=%u",
                          response[HajAliI2C::kTxTargetTemperature],
                          response[HajAliI2C::kTxFrameMarker]);
             }
