@@ -310,7 +310,7 @@ if "let pendingEndConversation = false;" not in app:
     marker = "  let currentTtsDelay = 0;"
     if marker not in app:
         raise SystemExit("ERROR: Could not find audio queue state insertion point. No files changed.")
-    app = app.replace(marker, marker + "\n  let pendingEndConversation = false;", 1)
+    app = app.replace(marker, marker + "\n  let pendingEndConversation = false;\n  let endConversationReady = false;", 1)
 
 old_drain = """          clearInterval(audioSendInterval);
           audioSendInterval = null;
@@ -320,8 +320,9 @@ old_drain = """          clearInterval(audioSendInterval);
 new_drain = """          clearInterval(audioSendInterval);
           audioSendInterval = null;
           modelDone = false;
-          if (pendingEndConversation) {
+          if (pendingEndConversation && endConversationReady) {
             pendingEndConversation = false;
+            endConversationReady = false;
             if (ws.readyState === WebSocket.OPEN) {
               ws.send(JSON.stringify({ type: 'custom', payload: { action: 'end_conversation' } }));
               logger.info('[' + sessionId + '] Returned device to wake-word standby after farewell.');
@@ -337,7 +338,10 @@ if "Returned device to wake-word standby after farewell." not in app:
 old_turn = """          modelDone = true;
       });"""
 new_turn = """          modelDone = true;
-          if (pendingEndConversation) scheduleAudioSend();
+          if (pendingEndConversation) {
+              endConversationReady = true;
+              scheduleAudioSend();
+          }
       });"""
 if "if (pendingEndConversation) scheduleAudioSend();" not in app:
     if old_turn not in app:
@@ -351,6 +355,7 @@ old_interrupt = """          isSpeaking = false;
 new_interrupt = """          isSpeaking = false;
           modelDone = false;
           pendingEndConversation = false;
+          endConversationReady = false;
           audioOutputQueue = [];
           ttsTextQueue = [];"""
 if "pendingEndConversation = false;\n          audioOutputQueue" not in app:
@@ -375,9 +380,11 @@ tool_handlers = """          if (name === 'weather.get_city_weather') {
 
           if (name === 'assistant.end_conversation') {
               pendingEndConversation = true;
+              endConversationReady = false;
+              modelDone = false;
               if (provider) provider.sendToolResponse(callId, name, JSON.stringify({
                   success: true, status: 'farewell_queued',
-                  message: 'Farewell accepted. Finish the spoken farewell, then return the device to wake-word standby.'
+                  message: 'Now speak a short farewell to the user. The device will return to wake-word standby after the farewell audio finishes.'
               }));
               return;
           }
