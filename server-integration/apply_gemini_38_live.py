@@ -239,6 +239,39 @@ if "Updating UUID for approved device" not in app:
 
 
 # Add a real city-weather function and a graceful end-of-conversation tool.
+market_news_helpers = r'''async function getMarketRates() {
+  const ids = ["usd", "eur", "gold-18k", "gold-mesghal", "coin-emami"];
+  const rates = await Promise.all(ids.map(async id => {
+    const response = await fetch("https://nerkhara.com/api/v1/latest/" + id + ".json", { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error("Market data service returned HTTP " + response.status + " for " + id);
+    const data = await response.json(), item = data.item || {};
+    return { id: item.id || id, name_fa: item.name?.fa || id, price: item.price, unit: item.unit || "IRT",
+      change_24h_percent: item.change_pct ?? null, updated_at_utc: item.updated_utc || data.generated_utc || null,
+      stale: item.stale === true, source: "NerkhAra" };
+  }));
+  return { success: true, status: "ok", currency_unit_note: "IRT means Iranian toman (not rial).", rates };
+}
+async function getLatestNews(category, count = 6) {
+  const key = String(category || "iran").toLowerCase();
+  const queries = { iran: "ایران OR تهران", world: "اخبار جهان", technology: "فناوری OR تکنولوژی OR هوش مصنوعی", economy: "اقتصاد ایران OR بازار ارز OR اقتصاد جهان" };
+  if (!Object.prototype.hasOwnProperty.call(queries, key)) return { success: false, status: "invalid_category", message: "Choose iran, world, technology, or economy." };
+  const url = new URL("https://news.google.com/rss/search");
+  url.search = new URLSearchParams({ q: queries[key], hl: "fa", gl: "IR", ceid: "IR:fa" }).toString();
+  const response = await fetch(url, { headers: { "User-Agent": "HajAliAssistant/1.0" }, signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error("News RSS returned HTTP " + response.status);
+  const xml = await response.text();
+  const decode = value => String(value || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const blocks = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, Math.max(1, Math.min(Number(count) || 6, 10)));
+  const articles = blocks.map(match => {
+    const block = match[1];
+    const get = tag => { const m = block.match(new RegExp("<" + tag + "[^>]*>([\\s\\S]*?)<\\/" + tag + ">", "i")); return m ? decode(m[1]).trim() : ""; };
+    const source = block.match(/<source[^>]*>([\s\S]*?)<\/source>/i);
+    return { title: get("title"), url: get("link"), published: get("pubDate"), source: source ? decode(source[1]).trim() : "Google News RSS" };
+  }).filter(a => a.title && a.url);
+  return { success: true, status: "ok", category: key, count: articles.length, articles, source: "Google News RSS", note: "Headlines and links only." };
+}'''
+
 weather_helper = r'''async function getCityWeather(city, country) {
   const cityName = String(city || "").trim();
   if (!cityName || cityName.length > 100) {
@@ -323,38 +356,16 @@ weather_helper = r'''async function getCityWeather(city, country) {
 
 search_helper = r'''async function searchWithGoogle(query) {
   const searchQuery = String(query || "").trim();
-  if (!searchQuery || searchQuery.length > 1000) {
-    return { success: false, status: "invalid_query", message: "A valid search query is required." };
-  }
-
-  const searchAi = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-  const response = await searchAi.models.generateContent({
-    model: "gemini-3.8-flash",
-    contents: searchQuery,
-    config: {
-      tools: [{ googleSearch: {} }]
-    }
-  });
-
-  const candidate = response.candidates && response.candidates[0] ? response.candidates[0] : {};
-  const metadata = candidate.groundingMetadata || candidate.grounding_metadata || {};
-  const chunks = metadata.groundingChunks || metadata.grounding_chunks || [];
-  const sources = chunks
-    .map(item => item && (item.web || item.retrievedContext))
-    .filter(item => item && (item.uri || item.url))
-    .map(item => ({
-      title: item.title || "Web source",
-      url: item.uri || item.url
-    }));
-
-  return {
-    success: true,
-    status: "ok",
-    query: searchQuery,
-    answer: response.text || "",
-    sources,
-    model: "gemini-3.8-flash"
-  };
+  if (!searchQuery || searchQuery.length > 300) return { success: false, status: "invalid_query", message: "A valid search query is required." };
+  const url = new URL("https://api.gdeltproject.org/api/v2/doc/doc");
+  url.search = new URLSearchParams({ query: searchQuery, mode: "ArtList", format: "json", maxrecords: "8", sort: "HybridRel", timespan: "7d" }).toString();
+  const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error("Free web index returned HTTP " + response.status);
+  const data = await response.json();
+  const articles = Array.isArray(data.articles) ? data.articles : [];
+  return { success: true, status: "ok", query: searchQuery, result_count: articles.length,
+    results: articles.map(a => ({ title: a.title || "", url: a.url || "", source: a.domain || a.source || "", published: a.seendate || "", language: a.language || "" })),
+    source: "GDELT DOC 2.0", note: "Free public news index; results are links and metadata, not full article text." };
 }'''
 if "async function searchWithGoogle" not in app:
     marker = "const INVALID_TEST_TOKEN = process.env.INVALID_TEST_TOKEN || 'invalid_token';"
@@ -393,6 +404,16 @@ weather_tools = """,
       required: ["city"],
       additionalProperties: false
     }
+  },
+  {
+    name: "market.get_rates",
+    description: "Get latest Tehran free-market USD, EUR, 18K gold, melted gold and Emami coin prices in toman, including source timestamps and stale-data flags.",
+    parameters: { type: "object", properties: {}, additionalProperties: false }
+  },
+  {
+    name: "news.get_latest",
+    description: "Get recent Persian news headlines and source links. Category: iran, world, technology, or economy.",
+    parameters: { type: "object", properties: { category: { type: "string", enum: ["iran", "world", "technology", "economy"] }, count: { type: "integer", minimum: 1, maximum: 10 } }, required: ["category"], additionalProperties: false }
   },
   {
     name: "assistant.end_conversation",
@@ -475,6 +496,17 @@ tool_handlers = """          if (name === 'web.search') {
                           message: 'Web search failed: ' + error.message
                       }));
                   });
+              return;
+          }
+
+          if (name === 'market.get_rates') {
+              getMarketRates().then(result => { if (provider) provider.sendToolResponse(callId, name, JSON.stringify(result)); })
+                .catch(error => { logger.error('[' + sessionId + '] Market rates failed: ' + error.message); if (provider) provider.sendToolResponse(callId, name, JSON.stringify({ success:false, status:'market_data_error', message:'Market data unavailable: ' + error.message })); });
+              return;
+          }
+          if (name === 'news.get_latest') {
+              getLatestNews(args.category, args.count).then(result => { if (provider) provider.sendToolResponse(callId, name, JSON.stringify(result)); })
+                .catch(error => { logger.error('[' + sessionId + '] News RSS failed: ' + error.message); if (provider) provider.sendToolResponse(callId, name, JSON.stringify({ success:false, status:'news_service_error', message:'News feed unavailable: ' + error.message })); });
               return;
           }
 
