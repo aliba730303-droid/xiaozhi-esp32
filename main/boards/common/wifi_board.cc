@@ -9,6 +9,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <esp_network.h>
+#include <esp_netif.h>
+#include <lwip/ip4_addr.h>
 #include <esp_log.h>
 #include <esp_mac.h>
 #include <utility>
@@ -125,6 +127,23 @@ void WifiBoard::OnNetworkEvent(NetworkEvent event, const std::string& data) {
 #endif
             in_config_mode_ = false;
             ESP_LOGI(TAG, "Connected to WiFi: %s", data.c_str());
+
+            // Keep the DNS server received from DHCP; provide Cloudflare as fallback.
+            esp_netif_t* sta_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+            if (sta_netif != nullptr) {
+                esp_netif_dns_info_t fallback_dns = {};
+                fallback_dns.ip.type = ESP_IPADDR_TYPE_V4;
+                IP4_ADDR(&fallback_dns.ip.u_addr.ip4, 1, 1, 1, 1);
+                esp_err_t dns_err = esp_netif_set_dns_info(
+                    sta_netif, ESP_NETIF_DNS_FALLBACK, &fallback_dns);
+                if (dns_err == ESP_OK) {
+                    ESP_LOGI(TAG, "Fallback DNS configured: 1.1.1.1");
+                } else {
+                    ESP_LOGW(TAG, "Failed to configure fallback DNS: %s", esp_err_to_name(dns_err));
+                }
+            } else {
+                ESP_LOGW(TAG, "WiFi station netif not found; fallback DNS not configured");
+            }
             break;
         case NetworkEvent::Scanning:
             ESP_LOGI(TAG, "WiFi scanning");
