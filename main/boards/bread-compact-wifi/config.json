@@ -6,14 +6,16 @@
             "name": "bread-compact-wifi",
             "sdkconfig_append": [
                 "CONFIG_OLED_SSD1306_128X32=y",
-                "CONFIG_RECEIVE_CUSTOM_MESSAGE=y"
+                "CONFIG_RECEIVE_CUSTOM_MESSAGE=y",
+                "CONFIG_OTA_URL=\\\"https://xiaozhi-esp32-production-58621a0d.up.railway.app/xiaozhi/ota/\\\""
             ]
         },
         {
             "name": "bread-compact-wifi-128x64",
             "sdkconfig_append": [
                 "CONFIG_OLED_SSD1306_128X64=y",
-                "CONFIG_RECEIVE_CUSTOM_MESSAGE=y"
+                "CONFIG_RECEIVE_CUSTOM_MESSAGE=y",
+                "CONFIG_OTA_URL=\\\"https://xiaozhi-esp32-production-58621a0d.up.railway.app/xiaozhi/ota/\\\""
             ]
         }
     ]
