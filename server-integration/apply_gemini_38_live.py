@@ -274,6 +274,47 @@ weather_helper = r'''async function getCityWeather(city, country) {
     source: "Open-Meteo"
   };
 }'''
+
+search_helper = r'''async function searchWithGoogle(query) {
+  const searchQuery = String(query || "").trim();
+  if (!searchQuery || searchQuery.length > 1000) {
+    return { success: false, status: "invalid_query", message: "A valid search query is required." };
+  }
+
+  const response = await ai.models.generateContent({
+    model: "gemini-3.8-flash",
+    contents: searchQuery,
+    config: {
+      tools: [{ googleSearch: {} }]
+    }
+  });
+
+  const candidate = response.candidates && response.candidates[0] ? response.candidates[0] : {};
+  const metadata = candidate.groundingMetadata || candidate.grounding_metadata || {};
+  const chunks = metadata.groundingChunks || metadata.grounding_chunks || [];
+  const sources = chunks
+    .map(item => item && (item.web || item.retrievedContext))
+    .filter(item => item && (item.uri || item.url))
+    .map(item => ({
+      title: item.title || "Web source",
+      url: item.uri || item.url
+    }));
+
+  return {
+    success: true,
+    status: "ok",
+    query: searchQuery,
+    answer: response.text || "",
+    sources,
+    model: "gemini-3.8-flash"
+  };
+}'''
+if "async function searchWithGoogle" not in app:
+    marker = "async function getCityWeather(city, country) {"
+    if marker not in app:
+        raise SystemExit("ERROR: Could not find weather helper for search insertion.")
+    app = app.replace(marker, search_helper + "\n\n" + marker, 1)
+
 if "async function getCityWeather" not in app:
     marker = "const INVALID_TEST_TOKEN = process.env.INVALID_TEST_TOKEN || 'invalid_token';"
     if marker not in app:
@@ -281,6 +322,18 @@ if "async function getCityWeather" not in app:
     app = app.replace(marker, marker + "\n\n" + weather_helper, 1)
 
 weather_tools = """,
+  {
+    name: "web.search",
+    description: "Search the public web for current facts, recent developments, news, or general online research. Do not use for outdoor city weather; use weather.get_city_weather instead.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "A concise search query in the user's language." }
+      },
+      required: ["query"],
+      additionalProperties: false
+    }
+  },,
   {
     name: "weather.get_city_weather",
     description: "Get current outdoor weather and today's high/low for any city worldwide. Use the English city name; include country to disambiguate.",
@@ -363,7 +416,22 @@ if "endConversationReady = false;\n          audioOutputQueue" not in app:
         raise SystemExit("ERROR: Could not find interruption handler. No files changed.")
     app = app.replace(old_interrupt, new_interrupt, 1)
 
-tool_handlers = """          if (name === 'weather.get_city_weather') {
+tool_handlers = """          if (name === 'web.search') {
+              searchWithGoogle(args.query)
+                  .then(result => {
+                      if (provider) provider.sendToolResponse(callId, name, JSON.stringify(result));
+                  })
+                  .catch(error => {
+                      logger.error('[' + sessionId + '] Google Search failed: ' + error.message);
+                      if (provider) provider.sendToolResponse(callId, name, JSON.stringify({
+                          success: false, status: 'search_service_error',
+                          message: 'Web search failed: ' + error.message
+                      }));
+                  });
+              return;
+          }
+
+          if (name === 'weather.get_city_weather') {
               getCityWeather(args.city, args.country)
                   .then(result => {
                       if (provider) provider.sendToolResponse(callId, name, JSON.stringify(result));
