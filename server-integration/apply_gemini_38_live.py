@@ -134,6 +134,32 @@ if not any(line.startswith("GEMINI_VOICE=") for line in env_lines):
     env_lines.append("GEMINI_VOICE=Charon")
 env = "\n".join(env_lines) + "\n"
 
+# An explicitly approved MAC remains authorized if firmware regenerates its UUID.
+# Keep the UUID in sync so subsequent OTA requests use the current device identity.
+old_ota_registration = """    if (devices[macAddress]) {
+      if (devices[macAddress].status === 'approved' && devices[macAddress].uuid === uuid) {
+        isAllowed = true;
+      }
+    } else {"""
+new_ota_registration = """    if (devices[macAddress]) {
+      if (devices[macAddress].status === 'approved') {
+        if (devices[macAddress].uuid !== uuid) {
+          logger.info(`[OTA] Updating UUID for approved device ${macAddress}.`);
+          devices[macAddress].uuid = uuid;
+          saveDevices();
+        }
+        if (!devices[macAddress].token) {
+          devices[macAddress].token = crypto.randomBytes(16).toString('hex');
+          saveDevices();
+        }
+        isAllowed = true;
+      }
+    } else {"""
+if "Updating UUID for approved device" not in app:
+    if old_ota_registration not in app:
+        raise SystemExit("ERROR: Could not find the expected OTA device-registration block. No files changed.")
+    app = app.replace(old_ota_registration, new_ota_registration, 1)
+
 changes = [
     (config_path, config),
     (app_path, app),
