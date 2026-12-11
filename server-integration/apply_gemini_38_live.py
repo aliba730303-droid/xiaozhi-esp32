@@ -23,6 +23,48 @@ if missing:
 
 config = config_path.read_text(encoding="utf-8")
 app = app_path.read_text(encoding="utf-8")
+
+# Keep XiaoZhi and MCP approvals across Railway deployments. Railway mounts /data.
+data_path_patch = r'''
+const DATA_DIR = process.env.DATA_DIR || __dirname;
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+'''
+if "const DATA_DIR = process.env.DATA_DIR || __dirname;" not in app:
+    path_marker = "const RESTART_FILE_PATH = path.join(__dirname, 'tmp', 'restart.txt');"
+    if path_marker not in app:
+        raise SystemExit("ERROR: Could not find persistent data path insertion point.")
+    app = app.replace(path_marker, data_path_patch + "\n" + path_marker, 1)
+app = app.replace("path.join(__dirname, 'devices.json')", "path.join(DATA_DIR, 'devices.json')")
+app = app.replace("path.join(__dirname, 'mcp_devices.json')", "path.join(DATA_DIR, 'mcp_devices.json')")
+
+bootstrap_patch = r'''
+// Restore the user's previously approved Haj Ali device after the first persistent-volume mount.
+const bootstrapMac = (process.env.BOOTSTRAP_APPROVED_DEVICE_MAC || "").toLowerCase();
+const bootstrapUuid = process.env.BOOTSTRAP_APPROVED_DEVICE_UUID || "";
+if (bootstrapMac && bootstrapUuid) {
+  const existing = devices[bootstrapMac];
+  if (!existing || existing.uuid === bootstrapUuid) {
+    devices[bootstrapMac] = {
+      ...(existing || {}),
+      uuid: bootstrapUuid,
+      name: (existing && existing.name) || "Haj Ali",
+      status: "approved",
+      token: (existing && existing.token) || crypto.randomBytes(16).toString("hex"),
+      prompt: (existing && existing.prompt) || "You are Haj Ali, a Persian-speaking home assistant.",
+      input_transcription: true,
+      output_transcription: true,
+      enabled_mcp_devices: Array.from(new Set([...(existing && existing.enabled_mcp_devices || []), BUILTIN_MCP_ID]))
+    };
+    saveDevices();
+  }
+}
+'''
+if "Restore the user's previously approved Haj Ali device" not in app:
+    save_marker = "function saveDevices() {"
+    if save_marker not in app:
+        raise SystemExit("ERROR: Could not find device persistence insertion point.")
+    app = app.replace(save_marker, bootstrap_patch + "\n" + save_marker, 1)
+
 env = env_path.read_text(encoding="utf-8")
 gemini_provider = gemini_provider_path.read_text(encoding="utf-8")
 hajali_prompt = prompt_path.read_text(encoding="utf-8").strip()
@@ -333,7 +375,7 @@ weather_tools = """,
       required: ["query"],
       additionalProperties: false
     }
-  },,
+  },
   {
     name: "weather.get_city_weather",
     description: "Get current outdoor weather and today's high/low for any city worldwide. Use the English city name; include country to disambiguate.",
