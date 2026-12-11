@@ -759,8 +759,15 @@ void Application::InitializeProtocol() {
                 auto action = cJSON_GetObjectItem(payload, "action");
                 if (cJSON_IsString(action) &&
                     strcmp(action->valuestring, "end_conversation") == 0) {
-                    ESP_LOGI(TAG, "Server requested end of conversation; returning to wake-word standby");
-                    Schedule([this]() { StopListening(); });
+                    ESP_LOGI(TAG, "Server requested end of conversation; closing audio channel and returning to wake-word standby");
+                    Schedule([this]() {
+                        if (protocol_ && protocol_->IsAudioChannelOpened()) {
+                            protocol_->SendStopListening();
+                            protocol_->CloseAudioChannel();
+                        } else {
+                            SetDeviceState(kDeviceStateIdle);
+                        }
+                    });
                     return;
                 }
                 CJsonStringUniquePtr payload_json(cJSON_PrintUnformatted(payload));
