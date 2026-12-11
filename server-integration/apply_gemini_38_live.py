@@ -296,7 +296,7 @@ weather_tools = """,
   },
   {
     name: "assistant.end_conversation",
-    description: "After saying a brief farewell, end the current voice conversation and return the device to local wake-word standby. This does not power off the device.",
+    description: "When the user says goodbye, queue the end-of-conversation action. After the tool response, speak a short farewell; the server returns the device to local wake-word standby only after the farewell audio finishes. This does not power off the device.",
     parameters: { type: "object", properties: {}, additionalProperties: false }
   },
 """
@@ -358,7 +358,7 @@ new_interrupt = """          isSpeaking = false;
           endConversationReady = false;
           audioOutputQueue = [];
           ttsTextQueue = [];"""
-if "pendingEndConversation = false;\n          audioOutputQueue" not in app:
+if "endConversationReady = false;\n          audioOutputQueue" not in app:
     if old_interrupt not in app:
         raise SystemExit("ERROR: Could not find interruption handler. No files changed.")
     app = app.replace(old_interrupt, new_interrupt, 1)
