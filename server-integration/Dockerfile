@@ -18,6 +18,8 @@ COPY server-integration/apply_gemini_38_live.py /tmp/apply_gemini_38_live.py
 COPY server-integration/hajali_voice_prompt.fa.txt /app/hajali_voice_prompt.fa.txt
 RUN python3 -m py_compile /tmp/apply_gemini_38_live.py \
     && python3 /tmp/apply_gemini_38_live.py /app \
+    && node --check /app/app.js \
+    && node --check /app/providers/gemini.js \
     && grep -q 'status: "device_response"' /app/providers/gemini.js \
     && grep -q 'gemini-3.8-live' /app/app.js \
     && npm ci --omit=dev \
