@@ -57,6 +57,11 @@ Ota::~Ota() {
 }
 
 std::string Ota::GetCheckVersionUrl() {
+#if CONFIG_BOARD_TYPE_BREAD_COMPACT_WIFI
+    // Haj Ali must always fetch connection settings from its configured relay.
+    // Ignore any legacy api.tenclass.net URL persisted in Wi-Fi NVS.
+    return CONFIG_OTA_URL;
+#else
     Settings settings("wifi", false);
     std::string url = settings.GetString("ota_url");
     if (!wifi_config::IsValidOtaUrl(url)) {
@@ -67,6 +72,7 @@ std::string Ota::GetCheckVersionUrl() {
         url = CONFIG_OTA_URL;
     }
     return url;
+#endif
 }
 
 std::unique_ptr<Http> Ota::SetupHttp() {
