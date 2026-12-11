@@ -65,6 +65,7 @@ if "Restore the user's previously approved Haj Ali device" not in app:
         raise SystemExit("ERROR: Could not find device persistence insertion point.")
     app = app.replace(save_marker, bootstrap_patch + "\n" + save_marker, 1)
 
+
 env = env_path.read_text(encoding="utf-8")
 gemini_provider = gemini_provider_path.read_text(encoding="utf-8")
 hajali_prompt = prompt_path.read_text(encoding="utf-8").strip()
