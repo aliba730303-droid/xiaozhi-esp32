@@ -324,7 +324,8 @@ search_helper = r'''async function searchWithGoogle(query) {
     return { success: false, status: "invalid_query", message: "A valid search query is required." };
   }
 
-  const response = await ai.models.generateContent({
+  const searchAi = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+  const response = await searchAi.models.generateContent({
     model: "gemini-3.8-flash",
     contents: searchQuery,
     config: {
