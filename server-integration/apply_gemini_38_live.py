@@ -434,7 +434,7 @@ if "return listAllMcpTools(ws);" not in app:
     initial_pattern = re.compile(
         r"""\}\)\.then\(\(res\) => \{\n\s*const info = mcpClients\.get\(ws\);\n\s*if \(info && res\.result && res\.result\.tools\) \{\n\s*info\.tools = res\.result\.tools;\n\s*logger\.info\([^\n]*\);\n\s*\}\n\s*return info;\n\s*\}\)\.catch\(e => \{"""
     )
-    initial_replacement = """).then((tools) => {
+    initial_replacement = """}).then((tools) => {
     const info = mcpClients.get(ws);
     if (info) {
       info.tools = tools;
