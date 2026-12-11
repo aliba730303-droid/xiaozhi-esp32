@@ -43,20 +43,23 @@ const bootstrapMac = (process.env.BOOTSTRAP_APPROVED_DEVICE_MAC || "").toLowerCa
 const bootstrapUuid = process.env.BOOTSTRAP_APPROVED_DEVICE_UUID || "";
 if (bootstrapMac && bootstrapUuid) {
   const existing = devices[bootstrapMac];
-  if (!existing || existing.uuid === bootstrapUuid) {
-    devices[bootstrapMac] = {
-      ...(existing || {}),
-      uuid: bootstrapUuid,
-      name: (existing && existing.name) || "Haj Ali",
-      status: "approved",
-      token: (existing && existing.token) || crypto.randomBytes(16).toString("hex"),
-      prompt: (existing && existing.prompt) || "You are Haj Ali, a Persian-speaking home assistant.",
-      input_transcription: true,
-      output_transcription: true,
-      enabled_mcp_devices: Array.from(new Set([...(existing && existing.enabled_mcp_devices || []), BUILTIN_MCP_ID]))
-    };
-    saveDevices();
+  if (existing && existing.uuid && existing.uuid !== bootstrapUuid) {
+    logger.warn(`[OTA] Replacing stale UUID for explicitly configured Haj Ali device ${bootstrapMac}.`);
   }
+  // The operator supplied both the exact MAC and UUID as deployment variables.
+  // Make that pair authoritative even if a stale pending record exists on the volume.
+  devices[bootstrapMac] = {
+    ...(existing || {}),
+    uuid: bootstrapUuid,
+    name: (existing && existing.name) || "Haj Ali",
+    status: "approved",
+    token: (existing && existing.token) || crypto.randomBytes(16).toString("hex"),
+    prompt: (existing && existing.prompt) || "You are Haj Ali, a Persian-speaking home assistant.",
+    input_transcription: true,
+    output_transcription: true,
+    enabled_mcp_devices: Array.from(new Set([...(existing && existing.enabled_mcp_devices || []), BUILTIN_MCP_ID]))
+  };
+  saveDevices();
 }
 '''
 if "Restore the user's previously approved Haj Ali device" not in app:
