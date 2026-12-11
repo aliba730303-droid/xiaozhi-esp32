@@ -8,6 +8,8 @@ on:
     paths:
       - 'main/boards/bread-compact-wifi/**'
       - 'main/application.cc'
+      - 'main/ota.cc'
+      - 'main/boards/bread-compact-wifi/config.json'
       - 'main/audio/wake_words/**'
       - '.github/workflows/hajali-build.yml'
 
