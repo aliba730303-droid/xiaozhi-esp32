@@ -87,11 +87,7 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
     commands_.clear();
 
     if (models_list == nullptr) {
-#ifdef CONFIG_CUSTOM_WAKE_WORD
-        language_ = "en";
-#else
         language_ = "cn";
-#endif
         models_ = esp_srmodel_init("model");
         owns_models_ = models_ != nullptr;
 #ifdef CONFIG_CUSTOM_WAKE_WORD
@@ -102,22 +98,6 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
         models_ = models_list;
         ParseWakenetModelConfig();
     }
-
-#ifdef CONFIG_CUSTOM_WAKE_WORD
-    // Keep any asset-defined commands, but always add the configured English wake word.
-    language_ = "en";
-    threshold_ = CONFIG_CUSTOM_WAKE_WORD_THRESHOLD / 100.0f;
-    bool configured_wake_word_exists = false;
-    for (const auto& command : commands_) {
-        if (command.command == CONFIG_CUSTOM_WAKE_WORD && command.action == "wake") {
-            configured_wake_word_exists = true;
-            break;
-        }
-    }
-    if (!configured_wake_word_exists) {
-        commands_.push_back({CONFIG_CUSTOM_WAKE_WORD, CONFIG_CUSTOM_WAKE_WORD_DISPLAY, "wake"});
-    }
-#endif
 
     if (models_ == nullptr || models_->num == -1) {
         ESP_LOGE(TAG, "Failed to initialize wakenet model");
