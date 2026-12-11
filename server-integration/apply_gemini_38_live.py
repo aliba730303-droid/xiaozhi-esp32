@@ -280,7 +280,8 @@ if "async function getCityWeather" not in app:
         raise SystemExit("ERROR: Could not find app.js helper insertion point. No files changed.")
     app = app.replace(marker, marker + "\n\n" + weather_helper, 1)
 
-weather_tools = """,\n  {
+weather_tools = """,
+  {
     name: "weather.get_city_weather",
     description: "Get current outdoor weather and today's high/low for any city worldwide. Use the English city name; include country to disambiguate.",
     parameters: {
