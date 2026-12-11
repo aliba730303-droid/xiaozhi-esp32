@@ -134,6 +134,37 @@ if not any(line.startswith("GEMINI_VOICE=") for line in env_lines):
     env_lines.append("GEMINI_VOICE=Charon")
 env = "\n".join(env_lines) + "\n"
 
+# Make approved external MCP devices available to Gemini sessions.
+# Upstream otherwise exposes only explicitly enabled IDs (usually just the
+# built-in dashboard), even when the device is approved and its tools are listed.
+old_mcp_enable = """      const enabledMcpSet = new Set(deviceConfig.enabled_mcp_devices || []);"""
+new_mcp_enable = """      const enabledMcpSet = new Set(deviceConfig.enabled_mcp_devices || []);
+
+      // Approved connected MCP devices are enabled automatically.
+      for (const [mcpWs, info] of mcpClients.entries()) {
+        if (mcpDevices[info.id]?.status === 'approved' && info.tools?.length) {
+          enabledMcpSet.add(info.id);
+        }
+      }"""
+if "Approved connected MCP devices are enabled automatically." not in app:
+    if old_mcp_enable not in app:
+        raise SystemExit("ERROR: Could not find MCP enablement block. No files changed.")
+    app = app.replace(old_mcp_enable, new_mcp_enable, 1)
+
+# Require the temperature argument so Gemini cannot silently invoke the
+# water-heater tool without a setpoint.
+old_temp_schema = """            if (t.inputSchema && t.inputSchema.properties && Object.keys(t.inputSchema.properties).length > 0) {
+              toolDef.parameters = JSON.parse(JSON.stringify(t.inputSchema));"""
+new_temp_schema = """            if (t.inputSchema && t.inputSchema.properties && Object.keys(t.inputSchema.properties).length > 0) {
+              toolDef.parameters = JSON.parse(JSON.stringify(t.inputSchema));
+              if (t.name === 'water_heater.set_temperature') {
+                toolDef.parameters.required = ['temperature'];
+              }"""
+if "toolDef.parameters.required = ['temperature'];" not in app:
+    if old_temp_schema not in app:
+        raise SystemExit("ERROR: Could not find MCP tool schema conversion block. No files changed.")
+    app = app.replace(old_temp_schema, new_temp_schema, 1)
+
 # An explicitly approved MAC remains authorized if firmware regenerates its UUID.
 # Keep the UUID in sync so subsequent OTA requests use the current device identity.
 old_ota_registration = """    if (devices[macAddress]) {
