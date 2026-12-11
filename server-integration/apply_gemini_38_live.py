@@ -272,6 +272,12 @@ async function getLatestNews(category, count = 6) {
   return { success: true, status: "ok", category: key, count: articles.length, articles, source: "Google News RSS", note: "Headlines and links only." };
 }'''
 
+if "async function getMarketRates" not in app:
+    marker = "const INVALID_TEST_TOKEN = process.env.INVALID_TEST_TOKEN || 'invalid_token';"
+    if marker not in app:
+        raise SystemExit("ERROR: Could not find app.js market/news helper insertion point. No files changed.")
+    app = app.replace(marker, marker + "\n\n" + market_news_helpers, 1)
+
 weather_helper = r'''async function getCityWeather(city, country) {
   const cityName = String(city || "").trim();
   if (!cityName || cityName.length > 100) {
